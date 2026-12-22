@@ -203,8 +203,8 @@ assets = [
 "libsecret-1.so.0()(64bit)" = "*"
 
 [profile.release]
-strip = false
-lto = true
+strip = true
+lto = "thin"
 
 # Dépendances optimisées en debug (karbon-ui, image, windows…) : `cargo run` défile
 # comme la version publiée ; le code de RustMusic reste en debug.

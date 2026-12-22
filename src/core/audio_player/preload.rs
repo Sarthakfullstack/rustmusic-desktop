@@ -46,10 +46,10 @@ use crate::core::audio_player::audio_utils::{adapt_channels, convert_audio_buffe
 use crate::core::audio_player::replay_gain;
 use crate::core::audio_resampler::resampler::Resampler;
 
-/// Plafond mémoire du préchargement. Au-delà, on n'enchaîne pas : mieux vaut
-/// un court silence entre deux pistes qu'un doublement de RAM sur des fichiers
-/// haute résolution multicanaux.
-const MAX_PRELOAD_BYTES: usize = 256 * 1024 * 1024;
+/// Plafond mémoire du préchargement (96 Mo : ~9 min en 44,1 kHz stéréo ou ~4,2 min en 96 kHz).
+/// Au-delà, on n'enchaîne pas : mieux vaut un court silence entre deux pistes qu'un
+/// doublement de RAM sur des fichiers haute résolution ou multicanaux.
+const MAX_PRELOAD_BYTES: usize = 96 * 1024 * 1024;
 
 /// Format que la piste suivante doit respecter pour pouvoir être enchaînée.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -524,6 +524,10 @@ fn decode_track(
 
     if samples.is_empty() {
         return Ok(None);
+    }
+
+    if samples.capacity() > samples.len().saturating_add(samples.len() / 4) {
+        samples.shrink_to_fit();
     }
 
     let actual_secs = samples.len() as f64

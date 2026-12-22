@@ -41,10 +41,10 @@ impl AppState {
         //   - Si crash pendant un COMMIT : on perd 1 transaction mais la DB reste cohérente
         //   - Bon compromis perf/sécurité pour une app desktop
         //
-        // cache_size = -64000 (64 MB) :
+        // cache_size = -8000 (8 MB par connexion) :
         //   - Le cache par défaut est 2 MB (2000 pages)
-        //   - On le monte à 64 MB pour garder plus de données en RAM
-        //   - Les requêtes répétées ne relisent pas le disque
+        //   - Posé sur CHAQUE connexion du pool : 8 MB suffit à garder une base
+        //     de bibliothèque typique en RAM sans multiplier 64 MB × N connexions
         //   - Valeur négative = en kilobytes
         //
         // temp_store = MEMORY :
@@ -59,11 +59,11 @@ impl AppState {
         let options = SqliteConnectOptions::from_str(database_url)?
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
-            .pragma("cache_size", "-64000")
+            .pragma("cache_size", "-8000")
             .pragma("temp_store", "MEMORY");
         let pool: sqlx::Pool<sqlx::Sqlite> = SqlitePool::connect_with(options).await?;
 
-        log::debug!("PRAGMAs SQLite configurés (WAL + NORMAL + 64MB cache)");
+        log::debug!("PRAGMAs SQLite configurés (WAL + NORMAL + 8MB cache)");
 
         // ═══════════════════════════════════════════════════════════════
         // Migrations — Création/mise à jour du schéma
@@ -403,7 +403,7 @@ mod tests {
             let synchronous: i64 = sqlx::query_scalar("PRAGMA synchronous").fetch_one(&mut **c).await.expect("synchronous");
             let temp_store: i64 = sqlx::query_scalar("PRAGMA temp_store").fetch_one(&mut **c).await.expect("temp_store");
             let cache_size: i64 = sqlx::query_scalar("PRAGMA cache_size").fetch_one(&mut **c).await.expect("cache_size");
-            assert_eq!((synchronous, temp_store, cache_size), (1, 2, -64000), "NORMAL, MEMORY, 64 Mo");
+            assert_eq!((synchronous, temp_store, cache_size), (1, 2, -8000), "NORMAL, MEMORY, 8 Mo");
         }
 
         drop(connections);

@@ -16,10 +16,10 @@ use crate::app::music_app::MusicApp;
 use crate::app::platform::runtime;
 use crate::app::{AppHandle, Event};
 
-/// Période de l'horloge de lecture ; plus courte pendant des paroles mot à mot (un mot dure
-/// souvent moins de 250 ms).
-const SLOW: Duration = Duration::from_millis(250);
-const FAST: Duration = Duration::from_millis(100);
+/// Période de l'horloge de lecture : 500 ms en usage normal (évite de redessiner toute la
+/// fenêtre D3D11 4×/s), 50 ms pendant des paroles mot à mot à l'écran (aucun mot sauté).
+const SLOW: Duration = Duration::from_millis(500);
+const FAST: Duration = Duration::from_millis(50);
 
 /// La poignée du moteur et l'accès à la boîte aux lettres de l'application.
 #[derive(Clone)]

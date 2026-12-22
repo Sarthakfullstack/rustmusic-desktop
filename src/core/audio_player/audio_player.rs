@@ -957,11 +957,17 @@ impl AudioPlayer {
         log::debug!("⏳ Attente de la fin de lecture du buffer...");
 
         loop {
-            // Cadence adaptative : dès qu'une piste est prête à être promue on
-            // resserre le pas, car la fenêtre pour enchaîner sans blanc ne dure
-            // que le temps du tampon système (10-40 ms).
+            // Cadence adaptative : 5 ms seulement dans les 2 dernières secondes
+            // quand une piste suivante est prête (éviter 200 réveils/s tout le morceau).
             let poll_ms = if crate::core::audio_player::preload::is_ready() {
-                5
+                let dur = f64::from_bits(total_duration.load(Ordering::Relaxed));
+                let pos = f64::from_bits(current_position.load(Ordering::Relaxed));
+                let remaining = dur - pos;
+                if dur <= 0.0 || remaining <= 2.0 {
+                    5
+                } else {
+                    50
+                }
             } else {
                 100
             };
@@ -1138,6 +1144,7 @@ impl AudioPlayer {
                     // tampon vide, prendrait une réserve arrivée trop tard.
                     crate::core::audio_player::preload::abort_current_decode();
                     fb.clear();
+                    fb.shrink_to_fit();
                 }
                 break;
             }

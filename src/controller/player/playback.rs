@@ -391,14 +391,18 @@ impl MusicApp {
             }
             self.data.player.advanced_at = None;
         }
-        let changed = (position - self.data.player.position).abs() >= 0.05
+        let w = &self.views.mini.window;
+        let window_hidden = w.minimized || (w.width > 0 && !w.visible);
+        let fast_lyrics = self.lyrics_fast();
+        let min_step = if fast_lyrics { 0.02 } else { 0.25 };
+        let changed = (position - self.data.player.position).abs() >= min_step
             || (duration > 0. && (duration - self.data.player.duration).abs() > 0.5);
         self.data.player.position = position;
         if duration > 0. {
             self.data.player.duration = duration;
         }
         self.listen_progress();
-        changed || self.sleep_end.is_some()
+        !window_hidden && (changed || lyrics || self.sleep_end.is_some())
     }
 }
 

@@ -324,6 +324,7 @@ impl MusicApp {
     pub(crate) fn mini_window(&mut self, state: WindowState) -> bool {
         let m = &mut self.views.mini;
         let previous = std::mem::replace(&mut m.window, state);
+        let restored = (!previous.visible || previous.minimized) && state.visible && !state.minimized;
         // Cachée : la géométrie gardée reste celle de la fenêtre montrée.
         if !state.visible {
             return false;
@@ -342,10 +343,10 @@ impl MusicApp {
                     fullscreen: state.fullscreen,
                 });
             }
-            return false;
+            return restored;
         }
         if !m.micro || state.minimized || state.dragging {
-            return false;
+            return restored;
         }
         // Poignée relâchée : taille retenue, fenêtre ramenée dans l'écran.
         let size = state.width.clamp(MICRO_MIN, MICRO_MAX);
