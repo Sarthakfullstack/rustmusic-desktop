@@ -1,173 +1,131 @@
 <div align="center">
 
-# RustMusic
+# RustMusic — Performance & Lyrics Fork
 
-**Free, open-source Hi-Res music player for Windows, macOS and Linux.**
-Bit-perfect playback, native DSD, a beautiful library, no account, no ads, no tracking.
+**Optimized fork of [larevuegeek/rustmusic-desktop](https://github.com/larevuegeek/rustmusic-desktop) (`v0.5.11`, native `karbon-ui` + Direct3D 11).**
+Smaller binary, lower CPU/GPU/RAM footprint, fixed thumbnail & word-by-word lyrics sync, and a quieter Apple Music–inspired lyrics & stage interface.
 
-[![Latest release](https://img.shields.io/github/v/release/larevuegeek/rustmusic-desktop?label=release&color=22c55e)](https://rustmusic.dev/downloads)
-[![License: GPL-3.0](https://img.shields.io/github/license/larevuegeek/rustmusic-desktop?color=22c55e)](LICENSE)
+[![Upstream](https://img.shields.io/badge/upstream-larevuegeek%2Frustmusic--desktop-22c55e)](https://github.com/larevuegeek/rustmusic-desktop)
+[![Base](https://img.shields.io/badge/base-v0.5.11-22c55e)](https://github.com/larevuegeek/rustmusic-desktop/releases/tag/v0.5.11)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-22c55e)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-22c55e)](https://rustmusic.dev/downloads)
-[![Website](https://img.shields.io/badge/website-rustmusic.dev-22c55e)](https://rustmusic.dev)
 
-[**Website**](https://rustmusic.dev) · [**Download**](https://rustmusic.dev/downloads) · [**Documentation**](https://rustmusic.dev/en/docs) · [**Guides**](https://rustmusic.dev/en/guides) · [**Changelog**](CHANGELOG.md)
-
-🇫🇷 [Lire en français](README.fr.md)
-
-<img src=".github/assets/home.webp" alt="RustMusic home screen: now playing, up next and mixes generated from the library" width="100%">
+[**Upstream Website**](https://rustmusic.dev) · [**Branch `perf-fixes`**](https://github.com/Sarthakfullstack/rustmusic-desktop/tree/perf-fixes) · [**Changelog**](CHANGELOG.md) · [**License**](LICENSE)
 
 </div>
 
 ---
 
-## Why RustMusic
+## What Changed in This Fork
 
-- **Bit-perfect output.** Exclusive mode sends your files to the DAC untouched, at their original sample rate: WASAPI exclusive on Windows, direct ALSA on Linux, CoreAudio hog mode on macOS.
-- **Native DSD.** DSF and DFF files go to your DAC over DoP, which decodes them natively, with no conversion to PCM.
-- **The same app on all three systems.** One interface, one library, the same audio settings on Windows, macOS (Apple Silicon and Intel) and Linux.
-- **A library you enjoy browsing.** Album and artist pages, daily mixes, smart playlists, tag editing, synced lyrics.
-- **Respects you.** Free, GPL-3.0, no account, no ads, no telemetry. It plays your files, that's it.
+This branch (`perf-fixes`) builds on upstream **`v0.5.11`** — the native Rust UI (`karbon-ui`) release without WebView2 — and ships three focused commit groups:
 
-## Features
+### 1. Runtime Performance & Footprint (`47a3bc4`)
+- **Smaller release binary:** Enabled `strip = true` and `lto = "thin"` in `[profile.release]` (`114.24 MiB` → **`84.77 MiB`**, `-25.8%`).
+- **Tighter RAM ceilings:**
+  - Lowered gapless next-track uncompressed PCM preload cap from `256 MiB` → **`96 MiB`** (still holds ~9 min stereo 44.1 kHz or ~4.2 min 96 kHz) and shrunk overshot `Vec` allocations.
+  - Added `fb.shrink_to_fit()` on track stop/end so `FullBuffer` capacity returns immediately instead of staying reserved.
+  - Lowered per-connection SQLite `cache_size` from `64 MB` → **`8 MB`** (avoids multiplying `64 MB × N` pool connections).
+  - Lowered decoded cover cache budget from `128 MiB` → **`48 MiB`** and `max_in_flight` from `24` → **`8`**.
+- **Smarter background polling & repaints:**
+  - Changed Phase 6 audio-end polling from `5 ms` (200 Hz) throughout the entire track to **`50 ms`**, tightening to `5 ms` only in the final 2 seconds when a preloaded track is ready.
+  - Slowed steady-state UI tick from `250 ms` → **`500 ms`** (`50 ms` while word-synced lyrics are visible).
+  - Suppressed UI repaints while the window is minimized or hidden and snapped immediately back to live playback position on restore.
 
-### Audio
-- Formats: **FLAC, ALAC, WAV, AIFF, MP3, AAC / M4A, OGG Vorbis, Opus, DSF, DFF**
-- **Exclusive · bit-perfect** output mode, with automatic fallback to shared mode if the DAC rejects a format
-- **Native DSD over DoP** (DSD64, DSD128, DSD256 depending on your DAC); DSD to PCM conversion when DoP isn't supported
-- Multichannel SACD decoding, with correct ITU-R BS.775 downmix to stereo
-- High-precision resampling ([rubato](https://github.com/HEnquist/rubato)) when the output can't take the file's rate
-- Decoding quality profiles: Auto, Maximum, Balanced, Compatibility, Degraded (for modest machines and VMs)
-- Gapless playback, ReplayGain (track or album, with pre-amp), playback resume
-- Audio chain shown in the player: format, bit depth, sample rate, bit-perfect / native DSD / output badges
+### 2. Bug Fixes & Word-by-Word Lyrics Sync (`058df8b`)
+- **Thumbnail temp-file race fixed:** Replaced the shared `.part` and `.{pid}.tmp` filenames in `generate_thumbnail` and `blurred_cover` with a PID + atomic sequence counter, ensured parent directories exist (including artist `1x`/`2x` folders), handled concurrent rename completion cleanly, and added an 8-thread regression test (`concurrent_generate_thumbnail_has_no_temp_collision`).
+- **Accurate word-by-word lyrics timing:**
+  - Aligned `line.at` with the first word when a word begins slightly earlier than the line timestamp.
+  - Clamped overlapping word `end_ms` values to the next word's `start_ms` so two words never highlight at the same time (+ regression test `overlapping_words_and_early_first_word_are_normalized`).
+  - Switched active-line lookup from `take_while` to binary search (`partition_point`).
+  - Lowered `FAST` tick to **`50 ms`** (`0.02 s` minimum step) and triggered `set_fast(...)` immediately when async LRCLIB word sync arrives.
+  - Added a configurable **`lyrics_offset_ms`** setting (`-2000..=2000 ms`) for Bluetooth / DAC latency compensation.
+  - Replaced multi-hue fallback wash gradients with a calm neutral graphite gradient.
 
-### Library
-- Several libraries per profile, local folders, external drives and NAS (network paths are pre-loaded to avoid dropouts)
-- Fast incremental scan: thousands of files in seconds, only new or changed files on rescan
-- Albums, Artists, Genres, Years, Folders and Tracks views, with filters, sorting and A–Z navigation
-- Album pages (best quality, discs, label, similar albums) and artist pages (portrait, discography, "Appears on")
-- Instant search (Ctrl K), liked tracks, recently played, pinned albums and artists
-- Multiple profiles, each with its own libraries, playlists and favorites
+### 3. Lyrics, Stage & App UI Polish (`954f6fe`)
+- **Apple Music–inspired lyrics:** Left-aligned `26px` semibold lines in `LyricsTab` (matching calm hierarchy in `MiniLyrics`), smooth top/bottom fade mask, clean sung / active / upcoming word progression, no jittery per-line scaling, quiet metadata header, and an inline **Sync offset** (`−50 ms` / `Reset` / `+50 ms`) control inside the Lyrics `···` menu.
+- **Quieter stage & app chrome:** Removed the giant radial glow behind the album cover, rainbow format pills, and bouncy `hover:scale` transforms from `NowPlayingStageBody`, `PanelBackdrop`, `SidePanelBody`, `Player`, and CSS stylesheets (`player.css`, `sidebar.css`, `home.css`, `detail.css`, `pages.css`).
+- **Removed wasted GPU blur passes:** Dropped `backdrop-blur-xl` from 95–98% opaque popover menus, toasts, and banners, and cleared large decorative `blur-[60–130px]` / `blur-xl animate-pulse` blobs across library, home, and feedback views.
 
-### Tags, covers and lyrics
-- Tag editing for MP3, FLAC, DSF and DFF: single track, batch, or the spreadsheet-style **tag workshop**
-- Metadata and cover lookup through the public Deezer API (no account needed)
-- Covers from embedded art, `cover.jpg` / `folder.jpg`, Deezer or a file you pick
-- Synced lyrics from a `.lrc` file next to the track or from [LRCLIB](https://lrclib.net)
+---
 
-### Playlists
-- Regular playlists, and **smart playlists** that build themselves from rules: 24 fields plus any tag in your files, nested AND/OR groups, limit and sorting, with the matching track count updated live
-- 8 ready-made presets: top rated, forgotten, high resolution, most played, never played, recently added, favorite artists, favorite styles
+## Benchmarks
 
-### Network and system
-- Built-in **DLNA / UPnP media server**: play your library on a network amplifier, a TV or a connected speaker, files sent untouched
-- Music from your **home servers**: [RustMusic Server](https://github.com/larevuegeek/rustmusic-server) (found on the network, paired with a code, hi-res and DSD sent untouched), Navidrome and other OpenSubsonic servers, Jellyfin, Emby, DLNA; tracks kept offline, favourites and playlists synced back
-- System media controls (Windows SMTC, macOS Now Playing, Linux MPRIS) and keyboard media keys
-- Mini player with queue and synced lyrics, sleep timer, listening statistics
-- Dark, light and high-contrast themes, configurable window buttons
-- Interface in **English, French, Spanish, German and Italian**
-- Signed in-app updates
+Measured on **Windows 11 Pro (Build 26300)** · AMD Ryzen 5 5500 (6C/12T) · 16 GB RAM · AMD Radeon RX 7600 · identical cold `/play` launches with 20-second steady-state sampling windows (`01_i_really_do_.flac`, 44.1 kHz / 16-bit FLAC for Windows 11 Media Player).
 
-## Screenshots
+| Metric | Stock `v0.5.11` | **This Fork (`perf-fixes`)** | Win11 Media Player | Change vs Stock |
+| --- | ---: | ---: | ---: | --- |
+| **Executable size** | 114.24 MiB | **84.77 MiB** | 36.38 MB *(app dir)* | **-25.8%** |
+| **CPU — Visible play** | 0.52% *(6.28% 1-core)* | **0.35%** *(4.18% 1-core)* | 0.62% *(7.39% 1-core)* | **-32.7%** |
+| **CPU — Minimized play** | 0.20% *(2.39% 1-core)* | **0.02%** *(0.23% 1-core)* | — | **-90.0% (10× lower)** |
+| **GPU Total — Visible** | 0.79% *(0.64% 3D + 0.15% Copy)* | **0.61%** *(0.51% 3D + 0.10% Copy)* | 0.00% | **-22.8%** |
+| **GPU Total — Minimized** | 0.15% *(0.04% 3D + 0.11% Copy)* | **0.00%** *(0.00% 3D + 0.00% Copy)* | 0.00% | **-100%** |
+| **VRAM — Visible / Min** | 93.45 / 71.70 MB | **88.95 / 85.95 MB** | 20.51 MB | **-4.8% visible** |
+| **Shared GPU Mem — Visible** | 32.72 MB | **14.72 MB** | 0.91 MB | **-55.0%** |
+| **RAM WS — Visible (Peak)** | 279.45 MB *(289.62)* | **251.05 MB** *(255.75)* | 151.04 MB | **-28.4 MB (-33.9 peak)** |
+| **RAM WS — Minimized** | 273.65 MB | **245.73 MB** | — | **-27.9 MB** |
+| **RAM Private — Visible (Peak)** | 398.91 MB *(419.55)* | **384.38 MB** *(391.32)* | 73.15 MB | **-14.5 MB (-28.2 peak)** |
+| **RAM Private — Minimized** | 386.07 MB | **371.49 MB** | — | **-14.6 MB** |
+| **Thumbnail race errors** | Repeating `os error 2` | **0** | — | **Fixed** |
 
-| | |
-|:---:|:---:|
-| <img src=".github/assets/albums.webp" alt="Albums view with filters and A–Z navigation"> | <img src=".github/assets/artist.webp" alt="Artist page"> |
-| Albums view | Artist page |
-| <img src=".github/assets/audio-settings.webp" alt="Audio settings: outputs, exclusive bit-perfect mode, native DSD"> | <img src=".github/assets/smart-playlist.webp" alt="Smart playlist editor with presets and rules"> |
-| Audio settings: exclusive mode and native DSD | Smart playlist editor |
+> **Cold launch note:** Measured `204 ms` to `895 ms` depending on OS file cache / audio endpoint warmup (compared to `355 ms` stock and `608–1,088 ms` for Windows 11 Media Player).
 
-<sub>Screenshots use a fictional demo library.</sub>
+---
 
-## Download
+## Core Features (from Upstream RustMusic)
 
-Get the latest version from **[rustmusic.dev/downloads](https://rustmusic.dev/downloads)** or the [GitHub releases](https://github.com/larevuegeek/rustmusic-desktop/releases).
+- **Bit-perfect audiophile playback:** WASAPI exclusive (Windows), direct ALSA (Linux), CoreAudio hog mode (macOS).
+- **High-res & DSD:** FLAC, ALAC, WAV, AIFF, MP3, AAC/M4A, OGG Vorbis, Opus (`libopus`), DSF, DFF (native DSD over DoP), multichannel SACD downmix, [rubato](https://github.com/HEnquist/rubato) resampling, ReplayGain, and gapless playback.
+- **Library & tags:** Multi-profile incremental scanning, instant search (`Ctrl+K`), smart playlists, batch/spreadsheet tag workshop, cover lookup, and Deezer/MusicBrainz integration.
+- **Lyrics:** Local `.lrc` / `.lyricsfile.yaml` sidecars, embedded tags, [LRCLIB](https://lrclib.net) line & word-by-word sync, printing, and live sync offset adjustment.
+- **Network & OS integration:** Built-in DLNA/UPnP server, RustMusic Server / Subsonic / Navidrome / Jellyfin / Emby support, AirPlay & amp remote control, Windows SMTC / macOS Now Playing / Linux MPRIS, mini & micro players.
 
-| System | Package |
-|---|---|
-| Windows 10 / 11 (64-bit) | `.exe` installer |
-| macOS 10.15+ (Apple Silicon and Intel) | Universal `.dmg` |
-| Linux (64-bit) | `.deb` (Debian, Ubuntu, Mint), `.rpm` (Fedora, openSUSE), `.AppImage` |
+---
 
-A glibc 2.35 compatibility build is available for older distributions (Ubuntu 22.04, Debian 12).
+## Building from Source (Windows)
 
-> The installers aren't signed with a commercial certificate, so Windows SmartScreen and macOS Gatekeeper show a warning on first launch. The [installation guide](https://rustmusic.dev/en/docs/installation) explains how to open the app. In-app updates are cryptographically signed and verified.
+### Prerequisites
+- [Rust](https://rustup.rs/) (stable toolchain)
+- [CMake](https://cmake.org/) (required to compile `opusic-sys` / `libopus`)
+- C/C++ toolchain (`llvm-mingw` / `gnullvm` or MSVC Build Tools)
 
-## Build from source
-
-### Requirements
-
-- [Rust](https://rustup.rs) (stable)
-- [CMake](https://cmake.org) (used to build libopus for Opus playback)
-- [karbon-ui](https://github.com/larevuegeek/karbon-ui), the native UI toolkit, checked out next to this repository (`../karbon-ui`)
-
-**Linux (Debian / Ubuntu)**
-
-```bash
-sudo apt install -y \
-  build-essential curl git pkg-config cmake libssl-dev \
-  libasound2-dev libpulse-dev libdbus-1-dev
-```
-
-**macOS**
-
-```bash
-xcode-select --install
-brew install cmake
-```
-
-**Windows**
-
-Install the [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) ("Desktop development with C++" workload) and [CMake](https://cmake.org/download/).
-
-### Build
-
-```bash
-git clone https://github.com/larevuegeek/karbon-ui.git
-git clone https://github.com/larevuegeek/rustmusic-desktop.git
+### Build & Test
+```powershell
+git clone https://github.com/Sarthakfullstack/rustmusic-desktop.git
 cd rustmusic-desktop
-cargo build --release
+git checkout perf-fixes
+
+# Run targeted unit tests for the changed modules
+cargo test --lib -- lyricsfile mapper::player::lyrics thumbnail_helper app_state preload main_window
+
+# Build the optimized, stripped release binary (target/release/rustmusic.exe)
+cargo build --release --bin rustmusic
 ```
 
-The binary is written to `target/release/`.
+> **Note on `Cargo.lock`:** Upstream develops with a path-patched `../karbon-ui`; this branch intentionally keeps `Cargo.lock` untouched to stay clean for upstream PRs.
 
-### Development
-
-```bash
-cargo run
+### Export UI Previews
+RustMusic supports headless preview exports for checking UI changes:
+```powershell
+.\target\release\rustmusic.exe --export home.png
+.\target\release\rustmusic.exe --export lyrics.png --open lyrics-words
+.\target\release\rustmusic.exe --export stage.png --open lyrics:stage
 ```
 
-## Architecture
+---
 
-```
-rustmusic-desktop/
-├── src/
-│   ├── core/              # Audio engine (player, decoders, resampler, DSD, DLNA)
-│   ├── commands/          # Engine operations called by the interface
-│   ├── repository/        # SQLite layer (sqlx)
-│   ├── mapper/            # Entity ↔ DTO mapping
-│   ├── app/               # Application handle, managed state, events
-│   ├── ui/                # Native interface (karbon-ui templates, styles, translations)
-│   ├── lib.rs             # Engine start-up, then the window
-│   └── main.rs
-├── SQL/                   # Versioned migrations
-├── icons/                 # Application icons
-├── packaging/             # Flatpak, winget, macOS
-├── Cargo.toml
-└── CHANGELOG.md
+## Verification
+
+Targeted suite after the final changes:
+```text
+cargo test --lib -- lyricsfile mapper::player::lyrics thumbnail_helper app_state preload main_window
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; finished in 0.32s
 ```
 
-**Stack:** Rust · karbon-ui (native UI: Direct2D, Metal, Vulkan; templates with Tailwind 4 classes) · tokio, axum · CPAL, Symphonia, rubato, in-house DSD decoder · SQLite through sqlx with versioned migrations · souvlaki for system media controls.
+---
 
-## Contributing
+## Credits & License
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for code style, commit conventions and the pull request process. To report a bug or suggest a feature, [open an issue](https://github.com/larevuegeek/rustmusic-desktop/issues); for security issues, see [SECURITY.md](SECURITY.md).
-
-If RustMusic is useful to you, a ⭐ on the repository helps other people find it.
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Who signs what, and how: [code signing policy](CODE_SIGNING.md). What RustMusic sends over the network, and how to turn it off: [privacy policy](PRIVACY.md).
-
-## License
-
-RustMusic is released under the [GNU General Public License v3.0](LICENSE).
+- Original project: [**RustMusic (`larevuegeek/rustmusic-desktop`)**](https://github.com/larevuegeek/rustmusic-desktop) by **LaRevueGeeK** ([rustmusic.dev](https://rustmusic.dev))
+- UI framework: `karbon-ui`
+- License: [**GPL-3.0-only**](LICENSE) — free, open-source, no account, no ads, no telemetry.
