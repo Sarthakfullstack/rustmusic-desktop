@@ -95,6 +95,7 @@ impl MusicApp {
                         l.error = Some(e.full());
                     }
                 }
+                me.backend.set_fast(me.lyrics_fast());
                 true
             },
         );
@@ -126,6 +127,7 @@ impl MusicApp {
                 if me.lyrics_autosave_wanted() {
                     me.lyrics_save(path, true);
                 }
+                me.backend.set_fast(me.lyrics_fast());
                 true
             },
         );

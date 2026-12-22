@@ -30,30 +30,15 @@ pub fn lyrics_source_shown(source: &str, words_online: bool, words: bool) -> &st
     if words_online && words { "lrclib" } else { source }
 }
 
-/// Sans pochette, un dégradé choisi par le chemin (`bg-linear-to-br`,
-/// trois teintes Tailwind à 40 %, 30 %, 40 %).
-pub fn lyrics_fallback(path: Option<&str>) -> Vec<karbon_ui::ui::prelude::Background> {
+/// Sans pochette, fond graphite calme et sobre (pas de dégradé arc-en-ciel).
+pub fn lyrics_fallback(_path: Option<&str>) -> Vec<karbon_ui::ui::prelude::Background> {
     use karbon_ui::ui::prelude::{Color, GradientStop, LinearGradient};
-    const PALETTES: [[(u8, u8, u8); 3]; 6] = [
-        [(4, 120, 87), (19, 78, 74), (22, 78, 99)],
-        [(109, 40, 217), (88, 28, 135), (112, 26, 117)],
-        [(190, 18, 60), (131, 24, 67), (127, 29, 29)],
-        [(180, 83, 9), (124, 45, 18), (127, 29, 29)],
-        [(29, 78, 216), (49, 46, 129), (88, 28, 135)],
-        [(4, 120, 87), (20, 83, 45), (54, 83, 20)],
-    ];
-    let p = match path {
-        Some(p) => PALETTES[p.chars().map(|c| c as usize).sum::<usize>() % 6],
-        None => [(6, 78, 59), (76, 29, 149), (30, 58, 138)],
-    };
-    let c = |(r, g, b): (u8, u8, u8), a: u8| Color::rgba(r, g, b, a);
-    // `to bottom right` : 135° en CSS, 45° pour l'API (0 vers la droite).
     vec![LinearGradient::new(
-        45.,
+        135.,
         [
-            GradientStop { position: 0., color: c(p[0], 102) },
-            GradientStop { position: 0.5, color: c(p[1], 77) },
-            GradientStop { position: 1., color: c(p[2], 102) },
+            GradientStop { position: 0., color: Color::rgba(22, 26, 24, 255) },
+            GradientStop { position: 0.55, color: Color::rgba(14, 17, 16, 255) },
+            GradientStop { position: 1., color: Color::rgba(10, 12, 11, 255) },
         ],
     )
     .into()]
@@ -100,16 +85,28 @@ impl MusicApp {
         if self.lyrics_words() { &self.views.lyrics.words } else { &self.views.lyrics.lines }
     }
 
-    /// Position de lecture (ms).
-    pub fn lyrics_ms(&self) -> f64 {
-        self.data.player.position * 1000.
+    /// Décalage de synchronisation des paroles en ms (positif = retarde les paroles, utile en Bluetooth).
+    pub fn lyrics_offset_ms(&self) -> i64 {
+        self.setting_or_default("lyrics_offset_ms")
+            .parse::<i64>()
+            .unwrap_or(0)
+            .clamp(-2000, 2000)
     }
 
-    /// La dernière ligne commencée.
+    pub fn lyrics_offset_label(&self) -> String {
+        let ms = self.lyrics_offset_ms();
+        if ms > 0 { format!("+{ms} ms") } else { format!("{ms} ms") }
+    }
+
+    /// Position de lecture (ms), corrigée par le décalage utilisateur.
+    pub fn lyrics_ms(&self) -> f64 {
+        (self.data.player.position * 1000. - self.lyrics_offset_ms() as f64).max(0.)
+    }
+
+    /// La dernière ligne commencée (recherche binaire robuste).
     pub fn lyrics_active(&self) -> Option<usize> {
         let ms = self.lyrics_ms();
-        let n = self.lyrics_lines().iter().take_while(|l| l.at <= ms).count();
-        n.checked_sub(1)
+        self.lyrics_lines().partition_point(|l| l.at <= ms).checked_sub(1)
     }
 
     /// Des paroles mot à mot sont à l'écran : l'horloge doit battre vite.

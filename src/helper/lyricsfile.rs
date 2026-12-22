@@ -97,16 +97,25 @@ pub fn parse_lyricsfile(content: &str) -> Option<Lyricsfile> {
                 .enumerate()
                 .map(|(j, w)| {
                     let at = w.start_ms as f64;
-                    let end = w
+                    let next_at = words.get(j + 1).map(|n| n.start_ms as f64);
+                    let mut end = w
                         .end_ms
                         .map(|e| e as f64)
-                        .or_else(|| words.get(j + 1).map(|n| n.start_ms as f64))
+                        .or(next_at)
                         .or(line_end)
                         .filter(|e| *e > at)
                         .unwrap_or(at + LAST_WORD_MS);
+                    // Clamp overlapping word end times so two words never highlight at once.
+                    if let Some(na) = next_at {
+                        if na > at && end > na {
+                            end = na;
+                        }
+                    }
                     LyricWord { at, end, text: w.text.clone() }
                 })
                 .collect::<Vec<_>>();
+            // Keep line start aligned with first word if a word begins slightly earlier.
+            let at = words.first().map_or(at, |w| at.min(w.at));
             // Texte de la ligne : le sien, sinon ses mots mis bout à bout.
             let text = if line.text.trim().is_empty() { words.iter().map(|w| w.text.as_str()).collect::<String>().trim().to_string() } else { line.text.trim().to_string() };
             LyricLine { at, text, words, ..Default::default() }
@@ -162,5 +171,15 @@ mod tests {
     fn an_instrumental_has_no_lines() {
         let doc = "version: '1.0'\nmetadata: {title: T, artist: A, instrumental: true}\nlines:\n  - {text: X, start_ms: 0}\n";
         assert_eq!(parse_lyricsfile(doc), Some(Lyricsfile::default()));
+    }
+
+    #[test]
+    fn overlapping_words_and_early_first_word_are_normalized() {
+        let doc = "version: '1.0'\nmetadata: {title: T, artist: A}\nlines:\n  - text: 'One two'\n    start_ms: 2000\n    words:\n      - {text: 'One ', start_ms: 1800, end_ms: 2600}\n      - {text: 'two', start_ms: 2300, end_ms: 2900}\n";
+        let got = parse_lyricsfile(doc).unwrap();
+        let line = &got.lines[0];
+        assert_eq!(line.at, 1800., "line start should align to earlier first word");
+        assert_eq!(line.words[0].end, 2300., "overlapping word end should clamp to next word start");
+        assert_eq!(line.words[1].end, 2900.);
     }
 }

@@ -1,6 +1,16 @@
 use std::fs::read_dir;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Unique temporary file path in the same directory as `output_path` so concurrent
+/// resize/blur calls never collide on a shared `.part` or `.{pid}.tmp` filename.
+fn unique_temp_path(output_path: &Path) -> PathBuf {
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let stem = output_path.file_name().unwrap_or_default().to_string_lossy();
+    output_path.with_file_name(format!(".{stem}.{}.{seq}.part", std::process::id()))
+}
 
 use image::{DynamicImage, ImageReader};
 use fast_image_resize::{IntoImageView, Resizer};
@@ -66,11 +76,19 @@ pub fn blurred_cover(source: &str, saturation: f32, blur: f32) -> Result<PathBuf
 
     std::fs::create_dir_all(&folder).map_err(|e| format!("création de {}: {e}", folder.display()))?;
     // Écrite à côté puis renommée : un affichage concurrent ne lit jamais une image à moitié écrite.
-    let temporaire = folder.join(format!("{key}.{}.tmp", std::process::id()));
+    let temporaire = unique_temp_path(&output);
     blurred
         .save_with_format(&temporaire, image::ImageFormat::Jpeg)
-        .map_err(|e| format!("écriture de {}: {e}", temporaire.display()))?;
-    std::fs::rename(&temporaire, &output).map_err(|e| format!("renommage de {}: {e}", output.display()))?;
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&temporaire);
+            format!("écriture de {}: {e}", temporaire.display())
+        })?;
+    if let Err(e) = std::fs::rename(&temporaire, &output) {
+        let _ = std::fs::remove_file(&temporaire);
+        if !output.exists() {
+            return Err(format!("renommage de {}: {e}", output.display()));
+        }
+    }
     Ok(output)
 }
 
@@ -172,17 +190,26 @@ pub fn generate_thumbnail(
 
     let result = image::RgbaImage::from_raw(dst_width, dst_height, dst_image.buffer().to_vec()).unwrap();
     // Écrite à côté puis renommée : un lecteur ne voit jamais de fichier à moitié écrit.
+    if let Some(parent) = output_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Erreur création dossier miniature: {e}"))?;
+    }
     let format = image::ImageFormat::from_path(output_path).map_err(|e| e.to_string())?;
-    let partial = output_path.with_extension("part");
+    let partial = unique_temp_path(output_path);
     let saved = match format {
         image::ImageFormat::Jpeg => DynamicImage::ImageRgba8(result).to_rgb8().save_with_format(&partial, format),
         _ => DynamicImage::ImageRgba8(result).save_with_format(&partial, format),
     };
-    saved.and_then(|_| std::fs::rename(&partial, output_path).map_err(image::ImageError::IoError))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&partial);
-            format!("Erreur save resize: {}", e)
-        })
+    if let Err(e) = saved {
+        let _ = std::fs::remove_file(&partial);
+        return Err(format!("Erreur save resize: {e}"));
+    }
+    if let Err(e) = std::fs::rename(&partial, output_path) {
+        let _ = std::fs::remove_file(&partial);
+        if !output_path.exists() {
+            return Err(format!("Erreur save resize: {e}"));
+        }
+    }
+    Ok(())
 }
 
 /// Résout le chemin d'un thumbnail.
@@ -275,8 +302,12 @@ pub fn save_artist_image(
     thumbnail_pool().spawn(move || {
         match open_image_guessed(&full_clone) {
             Ok(img) => {
-                let _ = generate_thumbnail(&img, 250, &dir_1x);
-                let _ = generate_thumbnail(&img, 500, &dir_2x);
+                if let Err(e) = generate_thumbnail(&img, 250, &dir_1x) {
+                    log::warn!("[Thumbnail] Erreur miniature artiste 1x: {}", e);
+                }
+                if let Err(e) = generate_thumbnail(&img, 500, &dir_2x) {
+                    log::warn!("[Thumbnail] Erreur miniature artiste 2x: {}", e);
+                }
             }
             Err(e) => {
                 log::warn!("[Thumbnail] Impossible d'ouvrir {:?}: {}", full_clone, e);
@@ -457,6 +488,31 @@ mod tests_blur {
         assert_eq!(std::fs::metadata(&blurred).unwrap().modified().unwrap(), date, "pas régénérée");
 
         let _ = std::fs::remove_file(&blurred);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn concurrent_generate_thumbnail_has_no_temp_collision() {
+        let folder = std::env::temp_dir().join(format!("rm-thumb-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let img = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(400, 400, image::Rgb([30, 120, 210])));
+        let out = folder.join("nested").join("cover.jpg");
+
+        std::thread::scope(|s| {
+            let handles: Vec<_> = (0..8)
+                .map(|_| {
+                    let img = img.clone();
+                    let out = out.clone();
+                    s.spawn(move || generate_thumbnail(&img, 200, &out))
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap().expect("concurrent thumbnail generation should succeed");
+            }
+        });
+
+        assert!(out.exists(), "thumbnail file should exist");
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

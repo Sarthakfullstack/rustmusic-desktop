@@ -164,6 +164,7 @@ pub enum Msg {
     /// Paroles : écrire à côté du morceau, suivre les mots (`true`) ou les lignes.
     LyricsSave,
     LyricsWords(bool),
+    LyricsOffset(i64),
     /// Paroles : texte brut dans le dossier Téléchargements, fenêtre d'impression.
     LyricsDownload,
     LyricsPrint(crate::models::player::LyricsPrintMsg),

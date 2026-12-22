@@ -205,6 +205,7 @@ impl MusicApp {
                 return self.lyrics_print_update(m);
             }
             Msg::LyricsWords(on) => self.set_setting("lyrics_word_sync", if on { "true" } else { "false" }),
+            Msg::LyricsOffset(ms) => self.set_setting("lyrics_offset_ms", &ms.clamp(-2000, 2000).to_string()),
             Msg::BatchCancel => return self.batch_cancel(),
             Msg::PlaylistForm(m) => return self.playlist_form_update(m),
             Msg::WhatsNew(m) => return self.whats_new(m),
