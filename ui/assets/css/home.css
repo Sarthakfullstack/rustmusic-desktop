@@ -36,11 +36,9 @@
    .genre-backdrop : le même fond sans l'ombre (pochette d'un mix sans albums). Ombre de
    contraste élevé, sans le liseré teinté. */
 .genre-tuile, .genre-backdrop {
-    background: radial-gradient(85% 110% at 100% 100%, oklch(0.55 0.17 var(--h, 150) / 0.5), oklch(0.55 0.17 var(--h, 150) / 0) 62%),
-        radial-gradient(110% 80% at 0% 0%, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 55%),
-        linear-gradient(160deg, oklch(0.25 0.03 var(--h, 150)), oklch(0.17 0.018 var(--h, 150)));
+    background: linear-gradient(160deg, oklch(0.22 0.022 var(--h, 150)), oklch(0.16 0.012 var(--h, 150)));
 }
-.genre-tuile { box-shadow: 0px 14px 32px rgba(0, 0, 0, 0.35); }
+.genre-tuile { box-shadow: inset 0px 0px 0px 1px rgb(255 255 255 / 0.07); }
 /* .dark .genre-icone (sans le drop-shadow teinté) */
 .genre-icone { color: oklch(0.88 0.1 var(--h, 150)); }
 /* :root[data-contrast="high"].dark .genre-titre */

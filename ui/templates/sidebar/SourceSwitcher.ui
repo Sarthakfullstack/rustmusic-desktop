@@ -31,14 +31,14 @@
     <k-popover id="sidebar.source.menu" anchor="sidebar.source" listbox placement="right-start" offset="8"
                aria-label={t("sources.label")} onclose={Msg::CloseMenu}
                class="p-1.5 flex flex-col gap-0.5 rounded-2xl border shadow-xl shadow-black/10 dark:shadow-black/40
-                      bg-white/98 dark:bg-neutral-900/98 backdrop-blur-xl border-neutral-200/60 dark:border-white/8 w-[300px] menu">
+                      bg-white/98 dark:bg-neutral-900/98 border-neutral-200/60 dark:border-white/8 w-[300px] menu">
         {@include "SourceMenu.ui"}
     </k-popover>
 {:else if self.open(Menu::Source)}
     <k-popover anchor="sidebar.source" listbox placement="bottom-start" offset="6"
                aria-label={t("sources.label")} onclose={Msg::CloseMenu}
                class="p-1.5 flex flex-col gap-0.5 rounded-2xl border shadow-xl shadow-black/10 dark:shadow-black/40
-                      bg-white/98 dark:bg-neutral-900/98 backdrop-blur-xl border-neutral-200/60 dark:border-white/8 w-[300px] menu">
+                      bg-white/98 dark:bg-neutral-900/98 border-neutral-200/60 dark:border-white/8 w-[300px] menu">
         {@include "SourceMenu.ui"}
     </k-popover>
 {/if}

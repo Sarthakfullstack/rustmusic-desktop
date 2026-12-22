@@ -23,17 +23,14 @@
                                 <img class="rounded w-full h-full object-cover" src={cx.resources.cover_opt(&vm.details.cover_path)} alt="">
                             {/if}
                         </div>
-                        {#if self.playing()}
-                            <div class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#141816]"></div>
-                        {/if}
                     </div>
                     <div class="min-w-0 flex flex-col gap-0.75 leading-tight">
                         <div class="flex items-center gap-1 min-w-0">
                         {#if let Some(open) = self.playing_link(PlayingLink::Track, &vm.details.year)}
-                            <div class="text-[17px] font-bold tracking-[-0.01em] text-(--lc-tx) min-w-0 truncate text-left cursor-pointer hover:underline underline-offset-3"
+                            <div class="text-[16px] font-semibold tracking-[-0.01em] text-(--lc-tx) min-w-0 truncate text-left cursor-pointer hover:underline underline-offset-3"
                                  onclick={open} title={vm.details.title.as_str()}>{if vm.details.title.is_empty() {t("player.no_track_short")} else {vm.details.title.clone()}}</div>
                         {:else}
-                            <div class="text-[17px] font-bold tracking-[-0.01em] text-(--lc-tx) min-w-0 truncate text-left"
+                            <div class="text-[16px] font-semibold tracking-[-0.01em] text-(--lc-tx) min-w-0 truncate text-left"
                                  title={vm.details.title.as_str()}>{if vm.details.title.is_empty() {t("player.no_track_short")} else {vm.details.title.clone()}}</div>
                         {/if}
                         {#if self.player_needs_tags()}
@@ -142,8 +139,8 @@
                                 <Icon icon="material-symbols-light:skip-previous-rounded" width={32} />
                             </button>
                         </div>
-                        <button class="lecteur-lecture relative w-12.5 h-12.5 mx-2 shrink-0 flex items-center justify-center rounded-full cursor-pointer
-                                       bg-(--lc-play) text-(--lc-play-tx) transition-transform hover:scale-105 active:scale-95"
+                        <button class="lecteur-lecture relative w-12 h-12 mx-2 shrink-0 flex items-center justify-center rounded-full cursor-pointer
+                                       bg-(--lc-play) text-(--lc-play-tx) transition-colors hover:brightness-110"
                                 onclick={Msg::TogglePlay}
                                 title={if self.playing() {t("player.pause")} else {t("player.play")}}
                                 aria-label={if self.playing() {t("player.pause")} else {t("player.play")}}>
@@ -291,9 +288,9 @@
 
             <div class="min-w-0 ml-auto flex items-center gap-1.5">
                 {#if self.visible("show_player_output")}
-                    <button class="shrink-0 h-5.5 px-2 flex items-center gap-1.5 rounded-full whitespace-nowrap text-[10.5px] font-semibold border
-                                   bg-sky-500/12 border-sky-600/25 text-sky-800 dark:border-sky-400/25 dark:text-sky-300
-                                   cursor-pointer transition-colors hover:border-current/50 max-w-44 max-[1250px]:hidden"
+                    <button class="shrink-0 h-6 px-2 flex items-center gap-1.5 rounded-md whitespace-nowrap text-[11px] font-medium border
+                                   bg-white/5 border-white/10 text-(--lc-tx2)
+                                   cursor-pointer transition-colors hover:bg-white/10 max-w-44 max-[1250px]:hidden"
                             onclick={Msg::Menu(Menu::Output)} title={t("player.output")}>
                         <div class="flex shrink-0"><Icon icon="material-symbols-light:speaker-outline-rounded" width={14} /></div>
                         <div class="truncate">{vm.output_label}</div>

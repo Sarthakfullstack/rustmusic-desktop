@@ -1,7 +1,7 @@
     <div class="hero-fond absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-        <div class="w-full h-full scale-125">
-            <img class="w-full h-full object-cover opacity-80 dark:hidden blur-[60px] saturate-[2.4]" src={cx.resources.cover_opt(&f.cover_path)} alt="">
-            <img class="w-full h-full object-cover opacity-80 hidden dark:block blur-[60px] saturate-[1.4]" src={cx.resources.cover_opt(&f.cover_path)} alt="">
+        <div class="w-full h-full scale-110">
+            <img class="w-full h-full object-cover opacity-40 dark:hidden blur-[24px]" src={cx.resources.cover_opt(&f.cover_path)} alt="">
+            <img class="w-full h-full object-cover opacity-40 hidden dark:block blur-[24px]" src={cx.resources.cover_opt(&f.cover_path)} alt="">
         </div>
     </div>
     <div class="hero-voile absolute inset-0 pointer-events-none" aria-hidden="true"></div>
@@ -20,13 +20,13 @@
     </button>
 
     <div class="relative flex flex-col gap-2.5 min-w-0">
-        {#if tier >= 1}<div class="text-[13px] font-semibold uppercase tracking-[0.08em] text-black/55 dark:text-white/75 truncate">{if !vm.hero_loaded {t("podcasts.resume_listening")} else if self.playing() {t("home.now_playing")} else {t("home.paused")}}</div>{/if}
+        {#if tier >= 1}<div class="text-[12px] font-medium text-black/60 dark:text-white/65 truncate">{if !vm.hero_loaded {t("podcasts.resume_listening")} else if self.playing() {t("home.now_playing")} else {t("home.paused")}}</div>{/if}
 
         {#if tier == 0}
-            <h2 class="text-[18px] font-extrabold tracking-[-0.02em] leading-[1.1] truncate" title={f.title.as_str()}>{f.title}</h2>
+            <h2 class="text-[18px] font-semibold tracking-[-0.015em] leading-[1.15] truncate" title={f.title.as_str()}>{f.title}</h2>
         {:else}
             {#if tier == 1}
-                <h2 class="text-[26px] font-extrabold tracking-[-0.025em] leading-[1.05] line-clamp-2" title={f.title.as_str()}>{f.title}</h2>
+                <h2 class="text-[26px] font-semibold tracking-[-0.02em] leading-[1.1] line-clamp-2" title={f.title.as_str()}>{f.title}</h2>
             {:else if tier == 2}
                 <h2 class="text-[32px] font-extrabold tracking-[-0.025em] leading-[1.05] line-clamp-2" title={f.title.as_str()}>{f.title}</h2>
             {:else}

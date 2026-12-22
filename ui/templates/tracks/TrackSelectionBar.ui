@@ -1,6 +1,6 @@
 {#if let Some(sel) = &self.views.selection}
 <div class="absolute bottom-38 inset-x-0 z-50 flex justify-center pointer-events-none">
-    <div class="pointer-events-auto flex items-center gap-2 px-4 py-2.5 whitespace-nowrap rounded-2xl bg-(--rg-carte)/95 backdrop-blur-xl border border-(--rg-bd) shadow-[0_8px_32px_rgba(0,0,0,0.16)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
+    <div class="pointer-events-auto flex items-center gap-2 px-4 py-2.5 whitespace-nowrap rounded-2xl bg-(--rg-carte)/95 border border-(--rg-bd) shadow-[0_8px_32px_rgba(0,0,0,0.16)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
         <div class="text-xs font-semibold text-(--rg-gtx) tabular-nums px-2">{sel.count_label()}</div>
         {#if self.active_selection().is_some()}
         <div class="w-px h-5 bg-(--rg-bd)"></div>

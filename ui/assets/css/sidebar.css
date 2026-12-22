@@ -22,22 +22,18 @@
     color: color-mix(in oklab, var(--c, #8b5cf6) 80%, #ffffff);
 }
 
-/* .sb-pied-carte : halo de la couleur du profil `--profil`. */
+/* .sb-pied-carte : quiet raised surface with top hairline. */
 .sb-pied-carte {
     background-color: var(--sb-pied);
-    background-image: radial-gradient(80% 170% at 0% 50%, color-mix(in oklch, var(--profil) 13%, transparent), transparent 72%);
-    box-shadow: inset 0px 1px 0px rgb(255 255 255 / 0.05);
+    box-shadow: inset 0px 1px 0px rgb(255 255 255 / 0.06);
 }
-/* .sb-avatar : dégradé du profil, anneau 2 px + 1 px, ombre portée. */
+/* .sb-avatar : flat tinted profile circle with crisp hairline. */
 .sb-avatar {
-    background: linear-gradient(150deg, color-mix(in oklch, var(--profil), #ffffff 16%), color-mix(in oklch, var(--profil), #000000 20%));
-    box-shadow: 0px 0px 0px 2px var(--sb-pied), 0px 0px 0px 3px color-mix(in oklch, var(--profil) 45%, transparent),
-                0px 6px 14px -6px color-mix(in oklch, var(--profil) 70%, transparent);
+    background: var(--profil);
+    box-shadow: inset 0px 0px 0px 1px rgb(255 255 255 / 0.14);
 }
-/* .sb-point { background: currentColor; box-shadow: 0 0 0 3px color-mix(… currentColor 22% …) } :
-   la couleur du point (text-(--sb-point) sur l'élément) est relue de sa variable, comme
-   dans la traduction d'avant. */
-.sb-point { background: var(--sb-point); box-shadow: 0px 0px 0px 3px color-mix(in oklch, var(--sb-point) 22%, transparent); }
+/* .sb-point : crisp flat status dot without glow. */
+.sb-point { background: var(--sb-point); }
 
 /* .sb-vignette en thème clair ; les jetons de .sidebar sont dans theme-modes.css. */
 @media (prefers-color-scheme: light) {

@@ -30,12 +30,10 @@
     mask-image: linear-gradient(180deg, #000 55%, transparent);
 }
 .header-glow-violet {
-    background: radial-gradient(55% 120% at 12% 0%, rgb(139 92 246 / 0.28), rgb(139 92 246 / 0) 70%),
-        radial-gradient(40% 90% at 70% -10%, rgb(217 70 239 / 0.14), rgb(217 70 239 / 0) 70%);
+    background: linear-gradient(180deg, rgb(139 92 246 / 0.10), transparent 80%);
 }
 .header-glow-rose {
-    background: radial-gradient(55% 120% at 12% 0%, rgb(244 63 94 / 0.24), rgb(244 63 94 / 0) 70%),
-        radial-gradient(40% 90% at 70% -10%, rgb(249 115 22 / 0.13), rgb(249 115 22 / 0) 70%);
+    background: linear-gradient(180deg, rgb(244 63 94 / 0.10), transparent 80%);
 }
 
 /* Ligne d'un morceau marqué : le morceau de la fiche ouverte. */

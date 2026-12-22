@@ -19,7 +19,7 @@
     <k-popover anchor="header.profil" menu placement="bottom-end" offset="8"
                aria-label={t("profil.menu_aria")} onclose={Msg::CloseMenu}
                class="menu p-0 w-56 rounded-xl border overflow-hidden
-                      bg-white/98 dark:bg-neutral-900/98 backdrop-blur-xl
+                      bg-white/98 dark:bg-neutral-900/98
                       border-neutral-200/60 dark:border-white/8
                       shadow-xl shadow-black/10 dark:shadow-black/40">
         <div class="px-4 py-3 border-b border-neutral-200/60 dark:border-white/6">
