@@ -64,10 +64,20 @@ impl MusicApp {
                         let synced = p.synced.as_deref().map(parse_lrc).filter(|l| !l.is_empty());
                         l.lines_from_words = synced.is_none() && !doc.lines.is_empty();
                         l.words_file = p.words().is_some() && matches!(source.as_str(), "embedded" | "sidecar");
+                        let elrc_words = synced
+                            .as_ref()
+                            .filter(|ls| ls.iter().any(|l| !l.words.is_empty()))
+                            .cloned();
                         let lines = synced.unwrap_or_else(|| doc.lines.clone());
                         let plain = p.plain.clone().or(doc.plain.clone());
-                        // Mots du fichier, sinon ceux de LRCLIB posés sur ses lignes (#70).
-                        let words = p.shown_words().and_then(parse_lyricsfile).filter(|d| d.has_words()).map(|d| d.lines).unwrap_or_default();
+                        // Mots du fichier (Lyricsfile ou LRC enrichi `<mm:ss.xxx>`), sinon ceux de LRCLIB (#70).
+                        let words = p
+                            .shown_words()
+                            .and_then(parse_lyricsfile)
+                            .filter(|d| d.has_words())
+                            .map(|d| d.lines)
+                            .or(elrc_words)
+                            .unwrap_or_default();
                         if source == "none" || (plain.is_none() && lines.is_empty()) {
                             l.status = LyricsStatus::Empty;
                         } else if synced_only && lines.is_empty() && words.is_empty() {

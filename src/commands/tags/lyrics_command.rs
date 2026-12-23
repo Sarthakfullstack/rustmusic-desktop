@@ -48,7 +48,9 @@ pub async fn get_lyrics(
 
 /// Paroles du fichier sans mots : ceux de LRCLIB déjà trouvés, sinon la recherche à faire.
 fn with_words(mut lyrics: Lyrics) -> Lyrics {
-    if from_files(&lyrics) && !lyrics.words().is_some_and(has_words) {
+    let has_local_words = lyrics.words().is_some_and(has_words)
+        || lyrics.synced.as_deref().is_some_and(crate::helper::lrc::has_elrc_words);
+    if from_files(&lyrics) && !has_local_words {
         match lyrics.online_words.as_deref().is_some_and(has_words) {
             true => lyrics.words_online = true,
             false => lyrics.words_lookup = lyrics.online_words_checked_at.is_none(),

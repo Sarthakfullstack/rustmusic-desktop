@@ -1,6 +1,146 @@
-//! Paroles synchronisées au format LRC (`[mm:ss.xx] texte`).
+//! Paroles synchronisées au format LRC (`[mm:ss.xx] texte`) et LRC enrichi mot à mot
+//! (`[mm:ss.xx]v1:<mm:ss.xxx>Mot <mm:ss.xxx>mot<mm:ss.xxx>`).
 
-use crate::models::player::LyricLine;
+use crate::models::player::{LyricLine, LyricWord};
+
+/// Durée prêtée au dernier mot quand aucun horodatage de fin ne le suit.
+const LAST_WORD_MS: f64 = 1000.;
+
+/// Parse `mm:ss[.frac]`, `mm:ss:frac`, or `hh:mm:ss[.frac]` into milliseconds.
+fn parse_timestamp_ms(mark: &str) -> Option<f64> {
+    let mark = mark.trim();
+    let (m, s) = mark.split_once(':')?;
+    let (hours, minutes, sec_part) = if let Some((m2, s2)) = s.split_once(':') {
+        // hh:mm:ss.frac vs legacy LRC mm:ss:centiseconds
+        if s2.contains('.') {
+            (m.parse::<f64>().ok()?, m2.parse::<f64>().ok()?, s2)
+        } else {
+            (0., m.parse::<f64>().ok()?, s)
+        }
+    } else {
+        (0., m.parse::<f64>().ok()?, s)
+    };
+    let (sec, frac) = sec_part.split_once(['.', ':']).unwrap_or((sec_part, "0"));
+    let sec = sec.parse::<f64>().ok()?;
+    let frac_ms = if frac.is_empty() || !frac.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    } else if frac.len() >= 3 {
+        frac[..3].parse::<f64>().ok()?
+    } else {
+        let mut val = frac.parse::<f64>().ok()?;
+        for _ in frac.len()..3 {
+            val *= 10.;
+        }
+        val
+    };
+    Some(hours * 3_600_000. + minutes * 60_000. + sec * 1000. + frac_ms)
+}
+
+/// Strip leading ELRC / Apple Music voice prefixes such as `v1:`, `v2:`, or `bg:`.
+fn strip_voice_prefix(text: &str) -> &str {
+    let trimmed = text.trim_start();
+    if let Some(rest) = trimmed.strip_prefix("bg:").or_else(|| trimmed.strip_prefix("BG:")) {
+        return rest.trim_start();
+    }
+    if let Some(rest) = trimmed.strip_prefix('v').or_else(|| trimmed.strip_prefix('V')) {
+        if let Some((digits, after)) = rest.split_once(':') {
+            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                return after.trim_start();
+            }
+        }
+    }
+    trimmed
+}
+
+/// Parse inline Enhanced LRC `<mm:ss.xxx>` word/syllable timestamps.
+/// Returns `(clean_text, words)` if at least one valid inline timestamp tag is found.
+fn parse_enhanced_words(raw: &str, line_at: f64, offset: f64) -> Option<(String, Vec<LyricWord>)> {
+    let mut words: Vec<LyricWord> = Vec::new();
+    let mut found_tag = false;
+    let mut cur_at: Option<f64> = None;
+    let mut cur_text = String::new();
+    let mut rest = raw;
+
+    while let Some(lt) = rest.find('<') {
+        let before = &rest[..lt];
+        let after_lt = &rest[lt + 1..];
+        let Some(gt) = after_lt.find('>') else {
+            cur_text.push_str(rest);
+            rest = "";
+            break;
+        };
+        let inside = &after_lt[..gt];
+        if let Some(ts) = parse_timestamp_ms(inside) {
+            found_tag = true;
+            let ts = (ts + offset).max(0.);
+            cur_text.push_str(before);
+            if !cur_text.is_empty() {
+                let start = cur_at.unwrap_or((line_at + offset).max(0.));
+                words.push(LyricWord {
+                    at: start,
+                    end: ts.max(start),
+                    text: std::mem::take(&mut cur_text),
+                });
+            }
+            cur_at = Some(ts);
+        } else {
+            cur_text.push_str(&rest[..lt + 1 + gt + 1]);
+        }
+        rest = &after_lt[gt + 1..];
+    }
+
+    if !found_tag {
+        return None;
+    }
+
+    cur_text.push_str(rest);
+    if !cur_text.is_empty() {
+        let start = cur_at.unwrap_or((line_at + offset).max(0.));
+        words.push(LyricWord {
+            at: start,
+            end: start, // filled below from next line or LAST_WORD_MS
+            text: cur_text,
+        });
+    }
+
+    if words.is_empty() {
+        return Some((String::new(), words));
+    }
+
+    // Normalize word ordering/overlaps cleanly.
+    for i in 0..words.len() {
+        if i + 1 < words.len() {
+            let next_at = words[i + 1].at;
+            if words[i].end <= words[i].at && next_at > words[i].at {
+                words[i].end = next_at;
+            } else if next_at > words[i].at && words[i].end > next_at {
+                words[i].end = next_at;
+            }
+        }
+        if words[i].end <= words[i].at {
+            words[i].end = words[i].at + LAST_WORD_MS;
+        }
+    }
+
+    // Trim leading whitespace on first word and trailing whitespace on last word.
+    if let Some(first) = words.first_mut() {
+        let trimmed = first.text.trim_start().to_string();
+        first.text = trimmed;
+    }
+    if let Some(last) = words.last_mut() {
+        let trimmed = last.text.trim_end().to_string();
+        last.text = trimmed;
+    }
+    words.retain(|w| !w.text.is_empty());
+
+    let clean_text = words.iter().map(|w| w.text.as_str()).collect::<String>().trim().to_string();
+    Some((clean_text, words))
+}
+
+/// Returns `true` if `content` contains Enhanced LRC word-by-word timestamps.
+pub fn has_elrc_words(content: &str) -> bool {
+    content.contains('<') && parse_lrc(content).iter().any(|l| !l.words.is_empty())
+}
 
 /// Lignes triées par instant, décalage `[offset:]` appliqué. Une ligne sans horodatage
 /// est rattachée à la ligne horodatée qui la précède, comme traduction.
@@ -29,11 +169,8 @@ pub fn parse_lrc(content: &str) -> Vec<LyricLine> {
         while let Some(r) = rest.strip_prefix('[') {
             let Some(end) = r.find(']') else { break };
             let mark = &r[..end];
-            let Some((m, s)) = mark.split_once(':') else { break };
-            let (sec, frac) = s.split_once(['.', ':']).unwrap_or((s, "0"));
-            let (Ok(m), Ok(sec)) = (m.parse::<f64>(), sec.parse::<f64>()) else { break };
-            let frac_ms = if frac.len() == 3 { frac.parse::<f64>().unwrap_or(0.) } else { format!("{frac:0<2}")[..2].parse::<f64>().unwrap_or(0.) * 10. };
-            instants.push(m * 60_000. + sec * 1000. + frac_ms);
+            let Some(ms) = parse_timestamp_ms(mark) else { break };
+            instants.push(ms);
             rest = &r[end + 1..];
         }
         if instants.is_empty() {
@@ -45,10 +182,16 @@ pub fn parse_lrc(content: &str) -> Vec<LyricLine> {
             }
             continue;
         }
-        let text = rest.trim().to_string();
+        let cleaned_rest = strip_voice_prefix(rest);
         let start = lines.len();
         for t in instants {
-            lines.push(LyricLine { at: (t + offset).max(0.), text: text.clone(), ..Default::default() });
+            let base_at = (t + offset).max(0.);
+            if let Some((clean_text, words)) = parse_enhanced_words(cleaned_rest, t, offset) {
+                let at = words.first().map_or(base_at, |w| base_at.min(w.at));
+                lines.push(LyricLine { at, text: clean_text, words, ..Default::default() });
+            } else {
+                lines.push(LyricLine { at: base_at, text: cleaned_rest.trim().to_string(), ..Default::default() });
+            }
         }
         last = start..lines.len();
     }
@@ -93,5 +236,42 @@ mod tests {
     fn the_offset_shifts_every_line() {
         let lrc = "[offset:500]\n[00:01.00] Un\nOne\n";
         assert_eq!(texts(&parse_lrc(lrc)), vec![(1_500., "Un", vec!["One"])]);
+    }
+
+    #[test]
+    fn enhanced_lrc_with_voice_prefix_duplicate_tags_and_trailing_end_is_parsed() {
+        let elrc = "[ti:Back In Black]\n\
+[00:26.74]v1:<00:26.74>Back <00:26.995><00:26.995>in <00:27.328><00:27.328>black, <00:28.256><00:28.256>I <00:28.416><00:28.416>hit <00:28.573><00:28.573>the <00:28.735><00:28.735>sack<00:29.425>\n\
+[00:35.035]v1:<00:35.035>han<00:35.075><00:35.075>gin' <00:35.394><00:35.394>a<00:35.574><00:35.574>bout<00:35.596>\n";
+        assert!(has_elrc_words(elrc));
+        let lines = parse_lrc(elrc);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "Back in black, I hit the sack");
+        assert!(!lines[0].text.contains('<') && !lines[0].text.contains("v1:"));
+        let words: Vec<_> = lines[0].words.iter().map(|w| (w.text.as_str(), w.at, w.end)).collect();
+        assert_eq!(words, vec![
+            ("Back ", 26_740., 26_995.),
+            ("in ", 26_995., 27_328.),
+            ("black, ", 27_328., 28_256.),
+            ("I ", 28_256., 28_416.),
+            ("hit ", 28_416., 28_573.),
+            ("the ", 28_573., 28_735.),
+            ("sack", 28_735., 29_425.),
+        ]);
+        // Syllables join without inventing spaces.
+        assert_eq!(lines[1].text, "hangin' about");
+        assert_eq!(lines[1].words.len(), 4);
+    }
+
+    #[test]
+    fn enhanced_lrc_applies_offset_and_keeps_plain_angle_brackets() {
+        let elrc = "[offset:200]\n[00:01.00]v2:<00:01.00>Hello <00:01.50>world\n[00:03.00]I <3 music\n";
+        let lines = parse_lrc(elrc);
+        assert_eq!(lines[0].at, 1_200.);
+        assert_eq!(lines[0].words[0].at, 1_200.);
+        assert_eq!(lines[0].words[0].end, 1_700.);
+        assert_eq!(lines[0].words[1].at, 1_700.);
+        assert_eq!(lines[1].text, "I <3 music");
+        assert!(lines[1].words.is_empty());
     }
 }
